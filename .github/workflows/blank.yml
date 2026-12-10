@@ -1,0 +1,47 @@
+name: Build UnityFullScreenZoom dylib
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "UnityFullScreenZoom.mm"
+      - "Makefile"
+      - ".github/workflows/build-dylib.yml"
+
+jobs:
+  build:
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+
+      - name: Install Theos
+        shell: bash
+        run: |
+          git clone --recursive --depth 1 https://github.com/theos/theos.git "$HOME/theos"
+          git clone --depth 1 https://github.com/theos/sdks.git "$HOME/theos/sdks"
+          echo "THEOS=$HOME/theos" >> "$GITHUB_ENV"
+          echo "$HOME/theos/bin" >> "$GITHUB_PATH"
+
+      - name: Compile dylib
+        shell: bash
+        run: |
+          make clean || true
+          make package FINALPACKAGE=1 THEOS="$HOME/theos"
+
+      - name: Locate build output
+        shell: bash
+        run: |
+          mkdir -p artifact
+          find packages -type f \( -name "*.dylib" -o -name "*.deb" -o -name "*.tipa" \) -exec cp {} artifact/ \; 2>/dev/null || true
+          find .theos -type f -name "*.dylib" -exec cp {} artifact/ \; 2>/dev/null || true
+          test -n "$(find artifact -type f -print -quit)"
+          ls -la artifact
+
+      - name: Upload dylib artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: UnityFullScreenZoom-dylib
+          path: artifact/*
+          if-no-files-found: error
